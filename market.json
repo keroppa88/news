@@ -7,7 +7,7 @@
     "bond": "https://www.rakuten-sec.co.jp/web/market/data/bond_top.html",
     "exchange": "https://www.rakuten-sec.co.jp/web/market/data/exchange_top.html"
   },
-  "capturedAt": "2026-11-27T22:32:40.293Z",
+  "capturedAt": "2026-11-28T22:33:01.622Z",
   "markets": {
     "nikkei": {
       "value": 58711.11,
@@ -25,46 +25,46 @@
       "value": 50774.94,
       "change": 591.99,
       "percent": 1.18,
-      "date": "2026/11/27 13:38",
+      "date": "2026/11/27",
       "sourceUrl": "https://www.rakuten-sec.co.jp/web/market/data/index_top.html"
     },
     "sp500": {
       "percent": 1.6,
-      "date": "2026/11/27 13:38",
+      "date": "2026/11/27",
       "sourceUrl": "https://www.rakuten-sec.co.jp/web/market/data/index_top.html"
     },
     "nasdaq": {
       "percent": 2.3,
-      "date": "2026/11/27 14:15",
+      "date": "2026/11/27",
       "sourceUrl": "https://www.rakuten-sec.co.jp/web/market/data/index_top.html"
     },
     "nikkeiFutures": {
       "value": 58970,
-      "date": "2026/11/28 06:00",
+      "date": "2026/11/28",
       "sourceUrl": "https://www.rakuten-sec.co.jp/web/market/data/future_top.html"
     },
     "oil": {
       "value": 83.33,
       "change": -0.35,
-      "date": "2026/11/27 14:44",
+      "date": "2026/11/27",
       "sourceUrl": "https://www.rakuten-sec.co.jp/web/market/data/commodities_top.html"
     },
     "jgb10": {
       "value": 2.641,
       "change": -0.002,
-      "date": "2026/11/28 03:25",
+      "date": "2026/11/28",
       "sourceUrl": "https://www.rakuten-sec.co.jp/web/market/data/bond_top.html"
     },
     "ust10": {
       "value": 4.936,
-      "change": 0.088,
-      "date": "2026/11/28 04:30",
+      "change": null,
+      "date": "2026/11/28",
       "sourceUrl": "https://www.rakuten-sec.co.jp/web/market/data/bond_top.html"
     },
     "usdjpy": {
       "value": 159.52,
       "change": 0,
-      "date": "2026/11/28 06:59",
+      "date": "2026/11/28",
       "sourceUrl": "https://www.rakuten-sec.co.jp/web/market/data/exchange_top.html"
     }
   }
