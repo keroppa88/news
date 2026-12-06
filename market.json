@@ -7,7 +7,7 @@
     "bond": "https://www.rakuten-sec.co.jp/web/market/data/bond_top.html",
     "exchange": "https://www.rakuten-sec.co.jp/web/market/data/exchange_top.html"
   },
-  "capturedAt": "2026-12-05T22:43:56.656Z",
+  "capturedAt": "2026-12-06T22:32:56.763Z",
   "markets": {
     "nikkei": {
       "value": 59944.73,
@@ -62,9 +62,9 @@
       "sourceUrl": "https://www.rakuten-sec.co.jp/web/market/data/bond_top.html"
     },
     "usdjpy": {
-      "value": 160.7,
-      "change": 0,
-      "date": "2026/12/05",
+      "value": 160.68,
+      "change": -0.02,
+      "date": "2026/12/07 07:29",
       "sourceUrl": "https://www.rakuten-sec.co.jp/web/market/data/exchange_top.html"
     }
   }
