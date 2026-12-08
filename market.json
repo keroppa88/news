@@ -7,7 +7,7 @@
     "bond": "https://www.rakuten-sec.co.jp/web/market/data/bond_top.html",
     "exchange": "https://www.rakuten-sec.co.jp/web/market/data/exchange_top.html"
   },
-  "capturedAt": "2026-12-07T22:32:36.429Z",
+  "capturedAt": "2026-12-08T22:33:29.171Z",
   "markets": {
     "nikkei": {
       "value": 59944.73,
@@ -22,49 +22,49 @@
       "sourceUrl": "https://www.rakuten-sec.co.jp/web/market/data/index_top.html"
     },
     "dow": {
-      "value": 50420.61,
-      "change": -340.18,
-      "percent": -0.67,
-      "date": "2026/12/07 16:48",
+      "value": 50738.8,
+      "change": 318.19,
+      "percent": 0.63,
+      "date": "2026/12/08 16:30",
       "sourceUrl": "https://www.rakuten-sec.co.jp/web/market/data/index_top.html"
     },
     "sp500": {
-      "percent": -1.02,
-      "date": "2026/12/07 16:37",
+      "percent": 0.48,
+      "date": "2026/12/08 16:27",
       "sourceUrl": "https://www.rakuten-sec.co.jp/web/market/data/index_top.html"
     },
     "nasdaq": {
-      "percent": -1.49,
-      "date": "2026/12/07 17:15",
+      "percent": 0.84,
+      "date": "2026/12/08 17:15",
       "sourceUrl": "https://www.rakuten-sec.co.jp/web/market/data/index_top.html"
     },
     "nikkeiFutures": {
-      "value": 59060,
-      "date": "2026/12/08 06:00",
+      "value": 59600,
+      "date": "2026/12/09 06:00",
       "sourceUrl": "https://www.rakuten-sec.co.jp/web/market/data/future_top.html"
     },
     "oil": {
-      "value": 81.23,
-      "change": -1.92,
-      "date": "2026/12/07 16:59",
+      "value": 82.28,
+      "change": 0.69,
+      "date": "2026/12/08 16:59",
       "sourceUrl": "https://www.rakuten-sec.co.jp/web/market/data/commodities_top.html"
     },
     "jgb10": {
-      "value": 2.734,
-      "change": -0.009,
-      "date": "2026/12/08 04:00",
+      "value": 2.688,
+      "change": 0.003,
+      "date": "2026/12/09 03:26",
       "sourceUrl": "https://www.rakuten-sec.co.jp/web/market/data/bond_top.html"
     },
     "ust10": {
-      "value": 5.004,
-      "change": -0.018,
-      "date": "2026/12/08 05:26",
+      "value": 5.012,
+      "change": 0.008,
+      "date": "2026/12/09 05:29",
       "sourceUrl": "https://www.rakuten-sec.co.jp/web/market/data/bond_top.html"
     },
     "usdjpy": {
-      "value": 160.33,
-      "change": 0.03,
-      "date": "2026/12/08 07:30",
+      "value": 160.69,
+      "change": -0.01,
+      "date": "2026/12/09 07:29",
       "sourceUrl": "https://www.rakuten-sec.co.jp/web/market/data/exchange_top.html"
     }
   }
