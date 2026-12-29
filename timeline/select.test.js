@@ -64,3 +64,9 @@ test('同じ分類は5件まで。点数が足りる分類は1件拾い、低い
   assert.ok(out.some(p => p.genre === '災害・自然・天気'));
   assert.ok(!out.some(p => p.genre === '科学・技術'));
 });
+
+test('金融は数字の行を含めて5件まで', () => {
+  const picks = Array.from({ length: 9 }, (_, i) => pick(i, { genre: '金融' }));
+  assert.equal(S.chooseFinance(picks, [{}, {}]).length, 3);
+  assert.equal(S.chooseFinance([pick(1), pick(2, { event: 'e1' })]).length, 1);
+});

@@ -241,6 +241,7 @@ jobs:
             if [ -f "$file" ]; then cp "$file" _site/; else echo "::warning::$file がないため除外"; fi
           done
           cp -R assets _site/ || true
+          mkdir -p _site/timeline && cp timeline/index.html _site/timeline/ || true
           MARKET_STRIP_ROOT=_site node web/add_market_strip.js --paper-only || echo 'Optional newspaper market rows unavailable'
 
       - name: Upload Pages artifact

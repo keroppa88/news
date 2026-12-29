@@ -1,4 +1,5 @@
 // その日に集めた素材（抽出前の news.csv）から年表に残すものを選び、仮置きCSV（timeline/pending.csv）にためる。
+// 金融だけは別枠で選び、timeline/finance.csv にためる。
 // AIは番号で選ぶだけ。見出しは元の文をそのまま使い、英語の見出しだけAIが訳す（原題を詳細2に残す）。
 //   node timeline/collect.js                    … 一番新しい日の分
 //   node timeline/collect.js 20260710 20261104  … 過去の日を指定（素材はgitの履歴から取り出す）
@@ -9,6 +10,7 @@ const S = require('./select.js');
 
 const ROOT = path.join(__dirname, '..');
 const CSV = path.join(__dirname, 'pending.csv');
+const FINANCE = path.join(__dirname, 'finance.csv');
 const STATE = path.join(__dirname, 'state.json');
 const HEADER = '日付,出来事,詳細,詳細2,タグ';
 const TRIES = 3;
@@ -45,16 +47,16 @@ function prompt(heads, recent, note) {
 # 残すもの
 - その日に実際に起きた出来事：戦争、外交、政治、法律や制度の変更、裁判、死刑執行、事件、事故、災害、大雪などの交通の乱れ、著名人の死去、科学や技術の節目、企業の大きな出来事、文化、芸能、スポーツの節目
 - 大きな出来事に対する各国や首相の反応（例：高市首相が「情報収集中」と述べた、ロシアが攻撃を非難した）
-- 株や為替は、記録的な大きな動きだけ
 
 # 残さないもの
+- 株、為替、金利、金融政策、銀行や証券のニュース（金融は別に集めている）
 - 解説、分析、社説、予想、展望、インタビュー、体験談、商品の宣伝、生活の知恵
 - 何が起きたのか見出しだけでは分からないもの。サイトのメニューや宣伝の文
 - 「最近残した出来事」と同じ出来事（続報で新しい進展があったものは残してよい）
 
 # 選び方
 - 3つの欄に分けて選ぶ。general：全体から25件。domestic：日本国内の出来事から8件（芸能・スポーツは除く）。enter：芸能・スポーツ・エンタメ作品から6件（国内外どちらでもよい）
-- general は、災害・自然・天気、政治、米国、日本、金融、経済・企業、皇室、科学・技術、社会 のそれぞれから、残す価値のあるものを必ず探す。無い分野は無理に入れない
+- general は、災害・自然・天気、政治、米国、日本、経済・企業、皇室、科学・技術、社会 のそれぞれから、残す価値のあるものを必ず探す。無い分野は無理に入れない
 - 同じ出来事の見出しが複数あるときは、一番分かりやすい1つだけを選ぶ。媒体は通信社や新聞を優先し、5chや2chはほかにないときだけ
 - 1つの大きな話題に偏らず、いろいろな分野から選ぶ
 ${note}
@@ -75,6 +77,22 @@ ${recent.length ? recent.map(t => '- ' + t).join('\n') : 'なし'}
 ${heads.map((h, i) => `${i + 1}. ${h.title}（${h.media}）${h.date}`).join('\n')}`;
 }
 
+function financePrompt(heads, recent) {
+  return `あなたは金融史の記録係です。後から市場や金融の流れを振り返るために、下の見出しの一覧から今日の金融の出来事を8〜10件、番号で選んでください。
+
+- 残すもの：金融政策と利上げ・利下げ、為替介入、株・為替・金利・原油や金の大きな動きや節目、銀行・証券・保険・暗号資産の出来事や不祥事、大型の上場や買収、重要な経済統計
+- 残さないもの：予想、展望、解説、個別株の売買材料、宣伝、値だけの表
+- 同じ出来事は1つだけ選ぶ
+- 日々の値動きは、その日を代表する1〜2件まで。score を低くする
+- 各項目の意味：no 番号／event 出来事の短い名前／keywords 話題の固有名詞1〜3個／area ${Object.keys(S.AREAS).join('、')}／genre は必ず 金融／ja 見出しが英語のときだけ日本語訳、日本語なら空文字／score 後から参照される価値1〜10／tags 国名と分野を短く2〜4個（例：日本、金融政策）
+
+# 最近残した出来事（同じものは選ばない）
+${recent.length ? recent.map(t => '- ' + t).join('\n') : 'なし'}
+
+# 見出しの一覧
+${heads.map((h, i) => `${i + 1}. ${h.title}（${h.media}）`).join('\n')}`;
+}
+
 const item = {
   type: 'object',
   properties: {
@@ -92,13 +110,18 @@ const schema = {
   required: ['general', 'domestic', 'enter'],
 };
 
+const listSchema = { type: 'array', items: item };
+
 async function askGemini(text, temperature, responseSchema) {
   const { GoogleGenerativeAI } = require('@google/generative-ai');
   const model = new GoogleGenerativeAI(process.env.GEMINI_API_KEY).getGenerativeModel({
     model: MODEL,
-    generationConfig: { temperature, responseMimeType: 'application/json', responseSchema },
-  });
-  return JSON.parse((await model.generateContent(text)).response.text());
+    generationConfig: { temperature, responseMimeType: 'application/json', responseSchema, maxOutputTokens: 12000 },
+  }, { timeout: 90000 });   // 応答が終わらないときは打ち切って、やり直す
+  const t = Date.now();
+  const res = (await model.generateContent(text)).response;
+  console.log(`  AI応答 ${((Date.now() - t) / 1000).toFixed(0)}秒 ${res.usageMetadata?.candidatesTokenCount || '?'}トークン`);
+  return JSON.parse(res.text());
 }
 
 // 2段目：選んだ候補だけを見直し、同じ出来事をまとめ、出来事でないものを外す
@@ -165,27 +188,42 @@ async function collect({ day, ask = askGemini } = {}) {
   for (let i = 0; i < TRIES; i++) {
     try {
       const picks = toPicks(await ask(prompt(heads, recent, note), 0.2 + i * 0.2, schema), heads).sort((a, b) => b.score - a.score);
-      const checked = applyCheck(picks, await ask(checkPrompt(picks), 0, checkSchema));
-      const out = S.choose(checked, fixed);
-      const ng = S.shortage(out, fixed);
+      const checked = applyCheck(picks, await ask(checkPrompt(picks), 0, checkSchema)).filter(p => p.genre !== '金融');
+      const out = S.choose(checked);
+      const ng = S.shortage(out);
       console.log(`${i + 1}回目：AIの候補${picks.length}件 → 見直し後${checked.length}件 → 採用${out.length}件${ng.length ? '（不足 ' + ng.join('、') + '）' : ''}`);
       if (!best || ng.length < best.ng.length || (ng.length === best.ng.length && out.length > best.out.length)) best = { out, ng };
       if (!ng.length) break;
       note = `- 前回は件数が足りなかった（${ng.join('、')}）。各欄の件数を必ず守る\n`;
     } catch (e) { lastError = e; console.log(`${i + 1}回目：失敗 ${e.message}`); }
   }
-  if (!best || !(best.out.length + fixed.length)) throw lastError || new Error('1件も選べなかった');
+  if (!best || !best.out.length) throw lastError || new Error('1件も選べなかった');
   if (best.ng.length) console.log(`::warning::${data.day} 件数が足りないまま保存：${best.ng.join('、')}`);
 
-  const rows = [...fixed, ...best.out];
-  const old = fs.existsSync(CSV) ? fs.readFileSync(CSV, 'utf8').trim().split('\n').slice(1) : [];
-  const lines = [...old, ...rows.map(S.toCsvLine)].sort((a, b) => a.slice(0, 8).localeCompare(b.slice(0, 8)));
-  fs.writeFileSync(CSV, [HEADER, ...lines].join('\n') + '\n');
+  const rows = best.out;
+
+  // 金融。ここが失敗しても、年表候補のほうは保存する
+  let finance = fixed;
+  try {
+    const all = data.heads.filter(h => !recent.includes(h.title));
+    const picks = toPicks({ general: (await ask(financePrompt(all, recent), 0.2, listSchema)) }, all);
+    finance = [...fixed, ...S.chooseFinance(applyCheck(picks, await ask(checkPrompt(picks), 0, checkSchema)), fixed)];
+  } catch (e) { console.log(`::warning::${data.day} 金融は失敗：${e.message}`); }
+
+  append(CSV, rows);
+  if (finance.length) append(FINANCE, finance);
   // どのAIで選んだかも残す。AIが賢くなったら、素材（gitの履歴）から選び直せる
-  state[data.day] = { model: MODEL, titles: rows.map(r => r.original || r.title) };
+  state[data.day] = { model: MODEL, titles: [...rows, ...finance].map(r => r.original || r.title) };
   fs.writeFileSync(STATE, JSON.stringify(state, null, 1) + '\n');
-  rows.forEach(r => console.log(`[${r.genre || '数字'}/${r.area || ''}/${r.score || ''}] ${S.toCsvLine(r)}`));
-  return rows;
+  rows.forEach(r => console.log(`[${r.genre}/${r.area}/${r.score}] ${S.toCsvLine(r)}`));
+  finance.forEach(r => console.log(`[★金融/${r.score || '数字'}] ${S.toCsvLine(r)}`));
+  return { rows, finance };
+}
+
+function append(file, rows) {
+  const old = fs.existsSync(file) ? fs.readFileSync(file, 'utf8').trim().split('\n').slice(1) : [];
+  const lines = [...old, ...rows.map(S.toCsvLine)].sort((a, b) => a.slice(0, 8).localeCompare(b.slice(0, 8)));
+  fs.writeFileSync(file, [HEADER, ...lines].join('\n') + '\n');
 }
 
 async function main(days) {

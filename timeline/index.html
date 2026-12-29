@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ニュース仮置き</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Yu Gothic UI", "Meiryo", sans-serif;
+    background: #f7f7f5;
+    color: #1a1a1a;
+    display: flex;
+    flex-direction: column;
+  }
+  header {
+    display: flex; align-items: center; gap: 12px;
+    padding: 10px 16px; background: #fff; border-bottom: 1px solid #e5e5e5; flex: none;
+  }
+  header h1 { font-size: 17px; font-weight: 600; margin: 0; }
+  header a { color: #666; text-decoration: none; font-size: 13px; }
+  header a:hover { color: #1a1a1a; }
+  .tabs a { padding: 4px 10px; border: 1px solid #d5d5d5; border-radius: 6px; margin-right: 4px; }
+  .tabs a.on { background: #333; border-color: #333; color: #fff; }
+  .count { font-size: 12px; color: #888; }
+  #err { padding: 8px 16px; color: #a33; font-size: 13px; background: #fff4f4; border-bottom: 1px solid #f0d0d0; white-space: pre-wrap; flex: none; }
+  #err:empty { display: none; }
+  #box { flex: 1; overflow: auto; background: #fff; }
+  footer { flex: none; padding: 6px 16px; font-size: 11px; color: #888; background: #fafafa; border-top: 1px solid #e5e5e5; }
+  footer a { color: #888; }
+
+  table { border-collapse: separate; border-spacing: 0; font-size: 13px; min-width: 100%; }
+  th, td { border-right: 1px solid #e3e3e3; border-bottom: 1px solid #e3e3e3; padding: 6px 10px; text-align: left; white-space: nowrap; }
+  th:first-child, td:first-child { border-left: 1px solid #e3e3e3; }
+  th {
+    position: sticky; top: 0; z-index: 2; background: #f3f3f1; font-weight: 600; color: #555;
+  }
+  td.date { font-variant-numeric: tabular-nums; color: #555; }
+  td.title { white-space: normal; min-width: 280px; }
+  td.title .more { color: #2b6fd6; font-size: 11px; margin-left: 6px; }
+  tbody tr { cursor: pointer; }
+  tbody tr:nth-child(even) { background: #fafafa; }
+  tbody tr:hover { background: #eef4fd; }
+  .tag { color: #555; }
+
+  #pop {
+    position: fixed; inset: 0; z-index: 10; background: rgba(0,0,0,0.35);
+    display: flex; align-items: center; justify-content: center; padding: 16px;
+  }
+  #pop[hidden] { display: none; }
+  .card {
+    background: #fff; border-radius: 12px; max-width: 560px; width: 100%; max-height: 85vh; overflow: auto;
+    padding: 20px 22px; position: relative; box-shadow: 0 10px 30px rgba(0,0,0,0.18);
+  }
+  .card .close {
+    position: absolute; top: 10px; right: 12px; border: none; background: none; font-size: 20px; color: #888; cursor: pointer;
+  }
+  .card .d { font-size: 12px; color: #888; }
+  .card h2 { font-size: 17px; margin: 4px 0 12px; line-height: 1.5; padding-right: 20px; }
+  .card h3 { font-size: 12px; color: #888; font-weight: 600; margin: 14px 0 4px; }
+  .card p { margin: 0; font-size: 14px; line-height: 1.8; }
+  .card .none { color: #aaa; }
+  .card .tags { margin-top: 14px; display: flex; gap: 6px; flex-wrap: wrap; }
+  .card .tags span { background: #f1f1ef; border-radius: 6px; padding: 2px 8px; font-size: 12px; color: #555; }
+</style>
+</head>
+<body>
+
+<header>
+  <a href="../">← ニュース</a>
+  <h1>ニュース仮置き</h1>
+  <nav class="tabs"><a href="?">年表候補</a><a href="?f=finance">金融</a></nav>
+  <span class="count" id="count"></span>
+</header>
+
+<div id="err"></div>
+<div id="box"></div>
+
+<footer>
+  毎日集めたニュースの素材から、年表に残す候補をAIが選んでためています。まだタイムラインには入っていません。
+  日付は報道日です（人々がニュースで知った日）。出来事が起きた日とは、ずれることがあります。
+</footer>
+
+<div id="pop" hidden>
+  <div class="card" role="dialog" aria-modal="true">
+    <button class="close" id="popClose" aria-label="閉じる">×</button>
+    <div class="d" id="popDate"></div>
+    <h2 id="popTitle"></h2>
+    <h3>詳細</h3>
+    <p id="popDet"></p>
+    <h3>詳細2</h3>
+    <p id="popDet2"></p>
+    <div class="tags" id="popTags"></div>
+  </div>
+</div>
+
+<script>
+const isFinance = new URLSearchParams(location.search).get("f") === "finance";
+document.querySelectorAll(".tabs a")[isFinance ? 1 : 0].classList.add("on");
+const NAME = isFinance ? "finance.csv" : "pending.csv";
+// GitHubから直接読む（ページの公開を待たずに最新が見える）。手元で開いたときは同じフォルダのCSV
+const CSV_FILE = location.hostname.endsWith("github.io")
+  ? "https://raw.githubusercontent.com/keroppa88/news/main/timeline/" + NAME : NAME;
+let events = [];
+
+// ===== 日付の読み取り =====
+// 例： "20261211" "202612" "2026" "c1600" "-660" "19390901〜19450902" "1920/1923"
+// 結果： { key: 並べ替え用の数, text: 表示用 }
+function parseDate(raw) {
+  raw = (raw || "").trim();
+  const first = raw.split(/[〜~\/]/)[0].trim();   // 期間やどちらかのときは最初の日付で並べる
+  const m = first.match(/^(c?)(-?)(\d+)$/i);
+  if (!m) return null;
+  const c = m[1] ? "c" : "";
+  const minus = m[2] === "-";
+  const ds = m[3];
+  let y, mo = 0, d = 0;
+  if (ds.length === 8) { y = +ds.slice(0, 4); mo = +ds.slice(4, 6); d = +ds.slice(6, 8); }
+  else if (ds.length === 6) { y = +ds.slice(0, 4); mo = +ds.slice(4, 6); }
+  else { y = +ds; }
+  if (minus) y = -y;
+  const key = y * 10000 + mo * 100 + d;
+  return { key, text: showDate(raw) };
+}
+
+// 表示用：20261211 → 2026/12/11、-660 → 前660
+function showDate(raw) {
+  return raw.split(/([〜~\/])/).map(part => {
+    const m = part.trim().match(/^(c?)(-?)(\d+)$/i);
+    if (!m) return part;
+    const ds = m[3];
+    let s;
+    // 年の頭の0は表示しない（0316 → 316）
+    if (ds.length === 8) s = (+ds.slice(0, 4)) + "/" + ds.slice(4, 6) + "/" + ds.slice(6, 8);
+    else if (ds.length === 6) s = (+ds.slice(0, 4)) + "/" + ds.slice(4, 6);
+    else s = String(+ds);
+    return (m[1] ? "c" : "") + (m[2] ? "前" : "") + s;
+  }).join("");
+}
+
+// ===== CSVの読み取り =====
+function parseCsv(src) {
+  const lines = src.replace(/^﻿/, "").split(/\r?\n/);
+  const list = [], errors = [];
+  lines.slice(1).forEach((line, i) => {
+    if (line.trim() === "") return;
+    const cols = line.split(",").map(s => s.trim());
+    const date = parseDate(cols[0]);
+    if (!date || !cols[1]) { errors.push((i + 2) + "行目：" + line); return; }
+    list.push({
+      date,
+      title: cols[1],
+      det: cols[2] || "",
+      det2: cols[3] || "",
+      tags: cols.slice(4).filter(s => s !== ""),
+      order: i
+    });
+  });
+  // 上が過去。同じ日付はCSVの順
+  list.sort((a, b) => a.date.key - b.date.key || a.order - b.order);
+  return { list, errors };
+}
+
+// ===== 表 =====
+function draw() {
+  const box = document.getElementById("box");
+  box.innerHTML = "";
+  const tagCols = Math.max(1, ...events.map(e => e.tags.length));
+
+  const table = document.createElement("table");
+  const thead = table.createTHead().insertRow();
+  ["年月日", "見出し"].forEach(t => {
+    const th = document.createElement("th");
+    th.textContent = t;
+    thead.appendChild(th);
+  });
+  for (let k = 0; k < tagCols; k++) {
+    const th = document.createElement("th");
+    th.textContent = "タグ" + (tagCols > 1 ? k + 1 : "");
+    thead.appendChild(th);
+  }
+
+  const tbody = table.createTBody();
+  events.forEach(ev => {
+    const tr = tbody.insertRow();
+    const td1 = tr.insertCell(); td1.className = "date"; td1.textContent = ev.date.text;
+    const td2 = tr.insertCell(); td2.className = "title"; td2.textContent = ev.title;
+    if (ev.det || ev.det2) {
+      const more = document.createElement("span");
+      more.className = "more";
+      more.textContent = "詳細あり";
+      td2.appendChild(more);
+    }
+    for (let k = 0; k < tagCols; k++) {
+      const td = tr.insertCell(); td.className = "tag"; td.textContent = ev.tags[k] || "";
+    }
+    tr.onclick = () => openPop(ev);
+  });
+
+  box.appendChild(table);
+  document.getElementById("count").textContent = events.length + "件";
+  box.scrollTop = box.scrollHeight;   // 初期表示は一番新しい出来事
+}
+
+// ===== 詳細ポップアップ =====
+function setText(id, text) {
+  const e = document.getElementById(id);
+  e.textContent = text || "なし";
+  e.classList.toggle("none", !text);
+}
+function openPop(ev) {
+  document.getElementById("popDate").textContent = ev.date.text;
+  document.getElementById("popTitle").textContent = ev.title;
+  setText("popDet", ev.det);
+  setText("popDet2", ev.det2);
+  const tags = document.getElementById("popTags");
+  tags.innerHTML = "";
+  ev.tags.forEach(t => {
+    const s = document.createElement("span");
+    s.textContent = t;
+    tags.appendChild(s);
+  });
+  document.getElementById("pop").hidden = false;
+}
+function closePop() { document.getElementById("pop").hidden = true; }
+document.getElementById("popClose").onclick = closePop;
+document.getElementById("pop").onclick = e => { if (e.target.id === "pop") closePop(); };
+document.addEventListener("keydown", e => { if (e.key === "Escape") closePop(); });
+
+// ===== 起動 =====
+fetch(CSV_FILE)
+  .then(r => { if (!r.ok) throw new Error(r.status); return r.text(); })
+  .then(text => {
+    const { list, errors } = parseCsv(text);
+    events = list;
+    draw();
+    if (errors.length) document.getElementById("err").textContent = "読み取れなかった行があります：\n" + errors.join("\n");
+  })
+  .catch(() => { document.getElementById("err").textContent = "仮置きのニュースを読み込めませんでした。"; });
+</script>
+
+</body>
+</html>

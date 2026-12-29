@@ -9,6 +9,7 @@ const RULES = {
   enterMin: 2,        // 芸能・スポーツの最低件数
   coverScore: 5,      // 各分類から1件ずつ拾うときの最低点。これ未満なら無理に入れない
   extraScore: 7,      // 11件目からは、AIの点数（10点満点）がこれ以上のものだけ
+  financeMax: 5,      // 金融（別ファイル finance.csv）の1日の上限
   stockPercent: 3,    // 株価指数が1日でこの％以上動いたら残す
   usdjpyYen: 3,       // ドル円が前回からこの円数以上動いたら残す
 };
@@ -20,7 +21,7 @@ const GENRES = {
   '科学・技術': '科学', '社会・事件・事故': '社会',
 };
 const AREAS = { '日本': '日本', '米国': '米国', 'その他': '' };
-const COVER = ['天災・自然・天気', '政治', '米国', '日本', '金融', '経済・企業', 'ワイドショー', '科学', '社会'];
+const COVER = ['天災・自然・天気', '政治', '米国', '日本', '経済・企業', 'ワイドショー', '科学', '社会'];
 const inClass = (p, name) => GENRES[p.genre] === name || AREAS[p.area] === name;
 
 // ---- 抽出前の素材（news.csv）の読み取り ----
@@ -150,6 +151,16 @@ function choose(picks, fixed = []) {
   return out;
 }
 
+// 金融：1日の上限まで、点数の高い順。同じ出来事は1件
+function chooseFinance(picks, fixed = []) {
+  const events = new Set(), out = [];
+  for (const p of [...picks].sort((a, b) => b.score - a.score)) {
+    if (fixed.length + out.length >= RULES.financeMax) break;
+    if (!events.has(p.event)) { out.push(p); events.add(p.event); }
+  }
+  return out;
+}
+
 function shortage(out, fixed = []) {
   const ng = [];
   const total = out.length + fixed.length;
@@ -167,4 +178,4 @@ function toCsvLine(p) {
   return [p.date, c(p.title), c(p.det), `日付は報道日。出典：${c(p.media)}${p.original ? `。原題：${c(p.original)}` : ''}`, ...tags].join(',');
 }
 
-module.exports = { RULES, GENRES, AREAS, parseRaw, cleanTitle, isMarket, bigMarketTitle, usable, marketRows, choose, shortage, toCsvLine, isDomestic, isEnter };
+module.exports = { RULES, GENRES, AREAS, parseRaw, cleanTitle, isMarket, bigMarketTitle, usable, marketRows, choose, chooseFinance, shortage, toCsvLine, isDomestic, isEnter };
