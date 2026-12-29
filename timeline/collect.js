@@ -99,7 +99,7 @@ const item = {
     no: { type: 'integer' }, event: { type: 'string' },
     keywords: { type: 'array', items: { type: 'string' } },
     area: { type: 'string', enum: Object.keys(S.AREAS), format: 'enum' },
-    ja: { type: 'string' }, genre: { type: 'string', enum: Object.keys(S.GENRES), format: 'enum' }, score: { type: 'number' },
+    ja: { type: 'string' }, genre: { type: 'string', enum: Object.keys(S.GENRES), format: 'enum' }, score: { type: 'integer' },
     tags: { type: 'array', items: { type: 'string' } },
   },
   required: ['no', 'event', 'keywords', 'area', 'ja', 'genre', 'score', 'tags'],
@@ -116,8 +116,8 @@ async function askGemini(text, temperature, responseSchema) {
   const { GoogleGenerativeAI } = require('@google/generative-ai');
   const model = new GoogleGenerativeAI(process.env.GEMINI_API_KEY).getGenerativeModel({
     model: MODEL,
-    generationConfig: { temperature, responseMimeType: 'application/json', responseSchema, maxOutputTokens: 12000 },
-  }, { timeout: 90000 });   // 応答が終わらないときは打ち切って、やり直す
+    generationConfig: { temperature, responseMimeType: 'application/json', responseSchema, maxOutputTokens: 9000 },
+  }, { timeout: 60000 });   // 応答が終わらないときは打ち切って、やり直す
   const t = Date.now();
   const res = (await model.generateContent(text)).response;
   console.log(`  AI応答 ${((Date.now() - t) / 1000).toFixed(0)}秒 ${res.usageMetadata?.candidatesTokenCount || '?'}トークン`);

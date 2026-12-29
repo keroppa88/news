@@ -18,7 +18,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: timeline-collect
+  group: timeline-days
   cancel-in-progress: false
 
 jobs:
@@ -37,7 +37,7 @@ jobs:
       - run: npm ci
       - run: node --test timeline/select.test.js
       - name: Collect
-        run: bash retry.sh node timeline/collect.js $DAY
+        run: node timeline/collect.js $DAY
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           TZ: Asia/Tokyo
