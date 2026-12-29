@@ -71,7 +71,7 @@ function cleanTitle(s) {
     .replace(/^\d+[.．]\s*/, '')
     .replace(/^\[[^\]]*\]\s*/, '')            // [産経/社会]
     .replace(/^＜[^＞]*＞\s*/, '')             // ＜独自＞
-    .replace(/\s*-\s*(BigGo ファイナンス|ｄメニューニュース)$/, '')
+    .replace(/\s*-\s*(BigGo ファイナンス|日本経済新聞|みんかぶ FX\/為替|ｄメニューニュース)$/, '')
     .replace(/^速報[:：]?\s*/, '')
     .replace(/\s*[|｜]\s*(ロイター|Reuters|BBC).*$/i, '')
     .replace(/\s*[-－]\s*(Bloomberg(\.com)?|Yahoo!ニュース)\s*$/i, '')
@@ -124,6 +124,20 @@ function marketRows(market, prev) {
   return rows;
 }
 
+// 同じ文字の並びが長く共通する見出しは、同じ出来事とみなす（例：植松聖死刑囚…、外交関係を断絶…）
+function sameStory(a, b) {
+  const n = t => t.normalize('NFKC').replace(/[\s「」『』、。・"'()\-–—―:：＝=]/g, '');
+  const x = n(a), y = n(b);
+  for (let i = 0; i + 6 <= x.length; i++) {
+    for (let len = 6; i + len <= x.length; len++) {
+      const part = x.slice(i, i + len);
+      if (!y.includes(part)) break;
+      if (len >= 10 || (part.match(/[一-龠]/g) || []).length >= 5) return true;
+    }
+  }
+  return false;
+}
+
 // ---- 件数のルールに合わせて選ぶ ----
 // picks: { title, media, date, event, keywords, area, genre, score, tags }
 const isEnter = p => ['芸能', 'スポーツ', 'エンタメ作品'].includes(p.genre);
@@ -136,7 +150,7 @@ function choose(picks, fixed = []) {
   const events = new Set(), titles = new Set();
   const hits = (p, k) => p.title.includes(k) || p.keywords.includes(k);
   const canAdd = p => {
-    if (out.length >= room || titles.has(p.title) || events.has(p.event)) return false;
+    if (out.length >= room || titles.has(p.title) || events.has(p.event) || out.some(o => sameStory(o.title, p.title))) return false;
     if (out.filter(o => GENRES[o.genre] === GENRES[p.genre]).length >= RULES.sameKeywordMax) return false;
     return p.keywords.every(k => out.filter(o => hits(o, k)).length < RULES.sameKeywordMax);
   };
@@ -163,7 +177,7 @@ function chooseFinance(picks, fixed = []) {
   const events = new Set(), out = [];
   for (const p of [...picks].sort((a, b) => b.score - a.score)) {
     if (fixed.length + out.length >= RULES.financeMax) break;
-    if (!events.has(p.event)) { out.push(p); events.add(p.event); }
+    if (!events.has(p.event) && !out.some(o => sameStory(o.title, p.title))) { out.push(p); events.add(p.event); }
   }
   return out;
 }
@@ -185,4 +199,4 @@ function toCsvLine(p) {
   return [p.date, c(p.title), c(p.det), `日付は報道日。出典：${c(p.media)}${p.original ? `。原題：${c(p.original)}` : ''}`, ...tags].join(',');
 }
 
-module.exports = { RULES, GENRES, AREAS, parseRaw, cleanTitle, isMarket, bigMarketTitle, usable, marketRows, choose, chooseFinance, shortage, toCsvLine, isDomestic, isEnter };
+module.exports = { RULES, GENRES, AREAS, parseRaw, cleanTitle, isMarket, bigMarketTitle, usable, marketRows, sameStory, choose, chooseFinance, shortage, toCsvLine, isDomestic, isEnter };

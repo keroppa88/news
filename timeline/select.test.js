@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const S = require('./select.js');
 
-const pick = (i, o = {}) => ({ title: `出来事${i}`, media: 'x', date: '20261229', event: `e${i}`, keywords: [], area: 'その他', genre: '国際', score: 9, tags: [], ...o });
+const pick = (i, o = {}) => ({ title: `${i}番`, media: 'x', date: '20261229', event: `e${i}`, keywords: [], area: 'その他', genre: '国際', score: 9, tags: [], ...o });
 
 test('抽出前の素材から見出し・媒体・日付を読み取る', () => {
   const raw = '●●ロイター●●\n"米のキューバ攻撃、ＥＵやカナダが懸念表明（12/28 02:33）"\n●●BBC●●\n"Cuba cuts diplomatic ties with United States"\n"9 時間前"\n"Sign up for The Essential List today please"\n●●2ch●●\n"速報キューバ外相が断絶を発表, 米国と ★2"';
@@ -79,5 +79,11 @@ test('AIの答え：形の違う行を捨て、番号違いは書き出しで直
   const picks = toPicks(a, heads);
   assert.deepEqual(picks.map(p => p.title), ['植松死刑囚の死刑執行', 'キューバが断交', '死刑執行に思い']);
   assert.equal(picks[1].original, 'Cuba cuts ties with the US');
-  assert.deepEqual(applyCheck(picks, '1|1|1|8\n2|2|0|9\n3|1|1|4').map(p => [p.event, p.score]), [['#1', 8], ['#1', 4]]);
+  assert.deepEqual(applyCheck(picks, '1|1|1|8|日本\n2|2|0|9|その他\n3|1|1|4|日本').map(p => [p.event, p.score]), [['#1', 8], ['#1', 4]]);
+});
+
+test('長い共通部分がある見出しは同じ出来事とみなす', () => {
+  assert.ok(S.sameStory('相模原殺傷の植松聖死刑囚ら2人、死刑執行 法務省', '植松聖死刑囚含む2人の死刑執行'));
+  assert.ok(!S.sameStory('トランプ氏、台湾を中国の一部と表現', 'トランプ氏、対中半導体規制法案に署名へ'));
+  assert.ok(!S.sameStory('ロシア、米攻撃を「いわれのない侵略行為」と非難', '高市首相、米のキューバ攻撃「情報収集中」'));
 });

@@ -63,7 +63,7 @@ ${recent.length ? recent.map(t => '- ' + t).join('\n') : 'なし'}`;
 // 1段目：素材を小分けにして、残す候補を挙げさせる（一度に全部見せると番号を取り違え、先頭ばかり選ぶため）
 const CHUNK = 100;
 const PER_CHUNK = 12;
-function prompt(heads, recent) {
+function prompt(heads, recent, english) {
   return `あなたは年表の編集者です。後の時代の人が「この日はこんなことがあり、同時にこんなことも報じられていたのか」と時代背景を知るための年表を作っています。下の見出しの一覧から、残す出来事を最大${PER_CHUNK}件選んでください。残す価値のあるものが少なければ、少なくてよい。
 
 # 残すもの
@@ -81,7 +81,7 @@ ${FORMAT}
 
 ${recentText(recent)}
 
-${listText(heads)}`;
+${english ? '# 注意\nこの一覧は英語です。8項目目の「訳」に、自然な日本語の短い見出しを必ず書いてください。\n\n' : ''}${listText(heads)}`;
 }
 
 async function askGemini(text, temperature, maxOutputTokens) {
@@ -115,23 +115,29 @@ function findHead(a, heads) {
 
 // 2段目：全部の候補を並べて見直し、同じ出来事をまとめ、点数を付け直す
 function checkPrompt(picks) {
-  return `あなたは年表の編集者です。下は、ある日のニュースから選んだ年表の候補です。1件ずつ確かめ、全件について「番号|同じ番号|起きた|点数」の形で1行ずつ書いてください。説明は書かない。
+  return `あなたは年表の編集者です。下は、ある日のニュースから選んだ年表の候補です。1件ずつ確かめ、全件について「番号|同じ番号|起きた|点数|国」の形で1行ずつ書いてください。説明は書かない。
 - 同じ番号：同じ出来事を伝える見出しが、自分より前にあれば、その一番小さい番号。無ければ自分の番号。
   例：「キューバ外相、米との断交を表明」と「キューバ、米国との外交関係を断絶」は同じ。「植松死刑囚の死刑執行」と「死刑執行に被害者の支援者ら思い」も同じ。
   違う国や人の反応（ロシアが非難、高市首相が発言）は別の出来事とする。
 - 起きた：実際に起きた出来事なら 1。解説、分析、予想、体験談、心境を語る記事、一般論、宣伝なら 0。
 - 点数：10年後、50年後に「この日何があったか」を知るために参照される価値を1〜10の整数で。10は歴史に残る出来事、7は年末の十大ニュースの候補、5はその日の主なニュース、3は小さな話題。候補どうしを比べて差を付ける。
-例：5|2|1|6
+- 国：その出来事の主役の国。日本、米国、その他 のどれか（米国の選挙は米国、イランと米国の戦争は米国、日本の政府や企業や人が主役のときだけ日本）
+例：5|2|1|6|米国
 
 ${picks.map((p, i) => `${i + 1}. ${p.title}`).join('\n')}`;
 }
 function applyCheck(picks, text) {
-  const by = new Map([...text.matchAll(/^\s*(\d+)\s*\|\s*(\d+)\s*\|\s*([01])\s*\|\s*(\d+)/gm)].map(m => [+m[1], { same: +m[2], ok: m[3] === '1', score: +m[4] }]));
+  const by = new Map([...text.matchAll(/^\s*(\d+)\s*\|\s*(\d+)\s*\|\s*([01])\s*\|\s*(\d+)\s*\|\s*(日本|米国|その他)/gm)].map(m => [+m[1], { same: +m[2], ok: m[3] === '1', score: +m[4], area: m[5] }]));
   if (by.size < picks.length * 0.8) throw new Error(`見直しの答えが足りない（${by.size}/${picks.length}）`);
   return picks.map((p, i) => {
     const a = by.get(i + 1);
     const same = a && a.same >= 1 && a.same <= i + 1 ? a.same : i + 1;
-    return { ...p, event: `#${same}`, score: a ? a.score : 0, drop: !a || !a.ok };
+    if (!a) return { drop: true };
+    const tags = p.tags.filter(t => t !== '日本' && t !== '令和');
+    if (a.area === '日本') { tags.unshift('日本'); tags.push('令和'); }
+    // 芸能・スポーツは数が少ないので、出来事らしくないものも点数を下げて予備に残す
+    const spare = !a.ok && S.isEnter(p);
+    return { ...p, tags, area: a.area, event: `#${same}`, score: spare ? Math.min(a.score, 2) : a.score, drop: !a.ok && !spare };
   }).filter(p => !p.drop);
 }
 
@@ -144,8 +150,6 @@ function toPicks(answer, heads) {
     const english = !/[ぁ-んァ-ヶ一-龠]/.test(h.title);
     if (english && !(a.ja || '').trim()) continue;
     const tags = (a.tags || []).slice(0, 4);
-    if (a.area === '日本' && !tags.includes('日本')) tags.unshift('日本');
-    if (tags.includes('日本')) tags.push('令和');
     map.set(h.title, {
       ...h, ...(english && { title: S.cleanTitle(a.ja), original: h.title }), area: a.area, genre: S.isMarket(h.title) ? '金融' : a.genre, score: +a.score || 0, tags,
       keywords: (a.keywords || []).map(k => k.trim()).filter(k => k && !['日本', '米国', 'アメリカ', '米', '政府'].includes(k)),
@@ -176,7 +180,7 @@ async function collect({ day, ask = askGemini } = {}) {
   for (const [i, part] of parts.entries()) {
     for (let t = 0; t < TRIES; t++) {
       try {
-        const text = await ask(prompt(part, recent), 0.2 + t * 0.2, 3000);
+        const text = await ask(prompt(part, recent, !isJa(part[0])), 0.2 + t * 0.2, 3000);
         const got = toPicks(parseLines(text, PER_CHUNK), part);
         if (!got.length) throw new Error('読める答えがない：' + text.slice(0, 120).replace(/\n/g, ' / '));
         answers.push(...got);
