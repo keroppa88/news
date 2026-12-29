@@ -39,7 +39,7 @@ function parseRaw(text, day) {
   const list = [], seen = new Set();
   let media = '', last = null;
   // 「,BBC,見出し,yahooスポーツ1,見出し」のように横に並んだ行は、1つずつの行に分ける
-  const lines = text.replace(/^\ufeff/, '').split(/\r?\n/).flatMap(l => (/^,[^,]*,/.test(l) ? l.split(',').slice(1).filter(c => c.trim().length >= 9) : [l]));
+  const lines = text.replace(/^\ufeff/, '').split(/\r?\n/).flatMap(l => (/^,[^,]*,/.test(l) ? l.split(',').slice(1).filter(c => c.trim().length >= 9 && !/^yahoo\S*\d+$|曜日[)）]/.test(c.trim())) : [l]));
   for (const raw of lines) {
     let line = raw.trim().replace(/^"|"$/g, '').replace(/""/g, '"').trim();
     const head = line.match(/^●●(.+?)●●$/);
