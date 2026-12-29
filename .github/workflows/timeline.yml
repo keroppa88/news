@@ -1,0 +1,49 @@
+name: Timeline Pending
+
+# 年表の仮置き。ニュース更新（run.yml）が終わったあとに別枠で動くので、
+# ここが失敗してもニュースの公開には影響しない。
+on:
+  workflow_run:
+    workflows: ["Daily News Update"]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      day:
+        description: '日付（例 20261229）。空欄なら一番新しい日'
+        required: false
+  repository_dispatch:
+    types: [timeline-collect]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: timeline-pending
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: npm ci
+      - run: node --test timeline/select.test.js
+      - name: Collect
+        run: bash retry.sh node timeline/collect.js $DAY
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          DAY: ${{ inputs.day || github.event.client_payload.day }}
+      - name: Save
+        run: |
+          git config user.email "action@github.com"
+          git config user.name "GitHub Action"
+          git add timeline/pending.csv timeline/state.json
+          git diff --cached --quiet && exit 0
+          git commit -m "年表の仮置きにニュースを追加"
+          for i in 1 2 3; do git pull --rebase origin main && git push origin HEAD:main && exit 0; sleep 10; done
+          exit 1

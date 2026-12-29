@@ -1,0 +1,61 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const S = require('./select.js');
+
+const pick = (i, o = {}) => ({ title: `出来事${i}`, media: 'x', date: '20261229', event: `e${i}`, keywords: [], area: 'その他', genre: '国際', score: 9, tags: [], ...o });
+
+test('見出しを読み取り、余計な飾りを外す', () => {
+  const [a] = S.parseHeadlines('[産経/社会] ＜独自＞事件,発生 ★2 (産経) 2026/12/9');
+  assert.deepEqual(a, { title: '事件、発生', media: '産経', date: '20261209' });
+});
+
+test('株・為替は大きな動きだけ通す', () => {
+  for (const t of ['ドル162円後半へ一段高、地政学リスクへの初期反応か', 'NY株反落、174ドル安', '米株先物が下落', '円下落 一時1ドル162円台後半に', '日経平均は4日続伸し終値ベースの最高値', '展望2027：ドル／円は168円予想も']) assert.equal(S.usable({ title: t }), false, t);
+  for (const t of ['円安39年ぶり163円台、中東混迷でドル買い強まる', '米ナスダック一時5%急落、ハイテク株総崩れ', '米軍がキューバ攻撃', '高市首相、米のキューバ攻撃「情報収集中」']) assert.equal(S.usable({ title: t }), true, t);
+});
+
+test('数字：3％・3円以上で行を作る', () => {
+  const m = { nikkei: { value: 57000, percent: -4.1, date: '2026/12/29' }, dow: { value: 1, percent: -0.1, date: '2026/12/29' }, usdjpy: { value: 158, date: '2026/12/30 07:29' } };
+  const rows = S.marketRows(m, { usdjpy: { value: 162.5, date: '2026/12/29 07:29' } });
+  assert.deepEqual(rows.map(r => r.title), ['日経平均が1日で4.1％下落', 'ドル円が162.5円から158円へ、4.5円の円高']);
+  assert.equal(S.marketRows(m, {}).length, 1);
+});
+
+test('最大15件、同じキーワードは5件まで、国内3・芸能スポーツ2を確保', () => {
+  const picks = [
+    ...Array.from({ length: 12 }, (_, i) => pick(i, { title: `キューバ${i}`, keywords: ['キューバ'], score: 10 })),
+    ...Array.from({ length: 12 }, (_, i) => pick(100 + i, { score: 8, genre: ['政治', '金融', '科学・技術', '経済・企業'][i % 4] })),
+    ...Array.from({ length: 4 }, (_, i) => pick(200 + i, { area: '日本', genre: '社会・事件・事故', score: 2 })),
+    ...Array.from({ length: 4 }, (_, i) => pick(300 + i, { area: '日本', genre: 'スポーツ', score: 1 })),
+  ];
+  const out = S.choose(picks);
+  assert.equal(out.length, 15);
+  assert.equal(out.filter(p => p.title.includes('キューバ')).length, 5);
+  assert.ok(out.filter(S.isDomestic).length >= 3);
+  assert.ok(out.filter(S.isEnter).length >= 2);
+  assert.deepEqual(S.shortage(out), []);
+});
+
+test('点数が低い日は10件で止め、同じ出来事は1件にする', () => {
+  const low = Array.from({ length: 20 }, (_, i) => pick(i, { score: 5, area: i < 5 ? '日本' : 'その他', genre: ['社会・事件・事故', '政治', '国際', '芸能'][i % 4] }));
+  assert.equal(S.choose(low).length, 10);
+  assert.equal(S.choose([pick(1), pick(2, { event: 'e1' })]).length, 1);
+});
+
+test('CSVは半角カンマや改行で崩れない', () => {
+  assert.equal(S.toCsvLine({ ...pick(1), title: 'a,b\nc', tags: ['日本'] }), '20261229,a、b c,,出典：x,日本,news由来');
+});
+
+test('同じ分類は5件まで。点数が足りる分類は1件拾い、低い分類は無理に入れない', () => {
+  const picks = [
+    ...Array.from({ length: 9 }, (_, i) => pick(i, { genre: '政治', score: 10 })),
+    ...Array.from({ length: 9 }, (_, i) => pick(20 + i, { genre: '国際', score: 9 })),
+    ...Array.from({ length: 3 }, (_, i) => pick(40 + i, { genre: '社会・事件・事故', area: '日本', score: 8 })),
+    ...Array.from({ length: 2 }, (_, i) => pick(50 + i, { genre: 'スポーツ', score: 8 })),
+    pick(60, { genre: '災害・自然・天気', score: 5 }), pick(61, { genre: '科学・技術', score: 2 }),
+  ];
+  const out = S.choose(picks);
+  assert.equal(out.filter(p => p.genre === '政治').length, 5);
+  assert.ok(out.some(p => p.genre === '災害・自然・天気'));
+  assert.ok(!out.some(p => p.genre === '科学・技術'));
+});
