@@ -71,12 +71,12 @@ test('金融は数字の行を含めて5件まで', () => {
   assert.equal(S.chooseFinance([pick(1), pick(2, { event: 'e1' })]).length, 1);
 });
 
-test('AIの答え：形の違う行を捨て、同じ出来事と出来事でないものを見直す', () => {
+test('AIの答え：形の違う行を捨て、番号違いは書き出しで直し、同じ出来事をまとめる', () => {
   const { parseLines, toPicks, applyCheck } = require('./collect.js');
-  const heads = [{ title: '死刑執行', media: '時事', date: '20261229' }, { title: 'Cuba cuts ties with the US', media: 'BBC', date: '20261228' }, { title: '死刑執行に思い', media: '読売', date: '20261229' }];
-  const a = parseLines('以下です\n1|日本|社会・事件・事故|8|植松聖|日本、死刑|\n2|その他|国際|9|キューバ|キューバ、外交|キューバが断交\n3|日本|社会・事件・事故|5|植松聖|日本|\n9|変|変|1|a|b|\n2|その他|国', 25);
+  const heads = [{ title: '植松死刑囚の死刑執行', media: '時事', date: '20261229' }, { title: 'Cuba cuts ties with the US', media: 'BBC', date: '20261228' }, { title: '死刑執行に思い', media: '読売', date: '20261229' }];
+  const a = parseLines('以下です\n1|植松死刑囚の死刑|日本|社会・事件・事故|8|植松聖|日本、死刑|\n1|Cuba cuts t|その他|国際|9|キューバ|キューバ、外交|キューバが断交\n3|死刑執行に思い|日本|社会・事件・事故|5|植松聖|日本|\n2|存在しない見出し|日本|政治|9|a|b|\n9|変|変|変|1|a|b|\n2|Cuba|その他|国', 25);
   const picks = toPicks(a, heads);
-  assert.deepEqual(picks.map(p => p.title), ['死刑執行', 'キューバが断交', '死刑執行に思い']);
+  assert.deepEqual(picks.map(p => p.title), ['植松死刑囚の死刑執行', 'キューバが断交', '死刑執行に思い']);
   assert.equal(picks[1].original, 'Cuba cuts ties with the US');
-  assert.deepEqual(applyCheck(picks, '1|1|1\n2|2|0\n3|1|1').map(p => p.event), ['#1', '#1']);
+  assert.deepEqual(applyCheck(picks, '1|1|1|8\n2|2|0|9\n3|1|1|4').map(p => [p.event, p.score]), [['#1', 8], ['#1', 4]]);
 });
