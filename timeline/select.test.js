@@ -11,6 +11,7 @@ test('抽出前の素材から見出し・媒体・日付を読み取る', () =>
     { title: 'Cuba cuts diplomatic ties with United States', media: 'BBC', date: '20261228' },
     { title: 'キューバ外相が断絶を発表、 米国と', media: '2ch', date: '20261229' },
   ]);
+  assert.deepEqual(S.parseRaw('●●ヤフー●●\n,BBC,#N/A,yahooスポーツ2,村上宗隆が球団新記録の本塁打', '20261229').map(h => h.title), ['村上宗隆が球団新記録の本塁打']);
   assert.equal(S.parseRaw('●●ロイター●●\n"大みそかの出来事が起きました（12/31 10:00）"', '20270101')[0].date, '20261231');
 });
 

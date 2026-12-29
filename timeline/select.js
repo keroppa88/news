@@ -38,7 +38,9 @@ function parseRaw(text, day) {
   };
   const list = [], seen = new Set();
   let media = '', last = null;
-  for (const raw of text.replace(/^\ufeff/, '').split(/\r?\n/)) {
+  // 「,BBC,見出し,yahooスポーツ1,見出し」のように横に並んだ行は、1つずつの行に分ける
+  const lines = text.replace(/^\ufeff/, '').split(/\r?\n/).flatMap(l => (/^,[^,]*,/.test(l) ? l.split(',').slice(1).filter(c => c.trim().length >= 9) : [l]));
+  for (const raw of lines) {
     let line = raw.trim().replace(/^"|"$/g, '').replace(/""/g, '"').trim();
     const head = line.match(/^●●(.+?)●●$/);
     if (head) { media = head[1]; last = null; continue; }
@@ -69,6 +71,7 @@ function cleanTitle(s) {
     .replace(/^\d+[.．]\s*/, '')
     .replace(/^\[[^\]]*\]\s*/, '')            // [産経/社会]
     .replace(/^＜[^＞]*＞\s*/, '')             // ＜独自＞
+    .replace(/\s*-\s*(BigGo ファイナンス|ｄメニューニュース)$/, '')
     .replace(/^速報[:：]?\s*/, '')
     .replace(/\s*[|｜]\s*(ロイター|Reuters|BBC).*$/i, '')
     .replace(/\s*[-－]\s*(Bloomberg(\.com)?|Yahoo!ニュース)\s*$/i, '')

@@ -45,14 +45,15 @@ const FORMAT = `# 出力の形
 1件を1行で、次の8項目を | で区切って書く。説明や見出し、空行は書かない。件数を超えたら止める。
 番号|書き出し|地域|分類|点数|話題の固有名詞|タグ|訳
 - 番号：見出しの番号（数字だけ）
-- 書き出し：その見出しの最初の10文字をそのまま写す
+- 書き出し：一覧にある見出しの最初の10文字をそのまま写す。英語の見出しなら英語のまま最初の4語を写す（訳さない）
 - 地域：${Object.keys(S.AREAS).join('、')} のどれか（日本で起きた、または日本の政府や人が主役なら日本。米国が主役なら米国）
 - 分類：${Object.keys(S.GENRES).join('、')} のどれか。戦争と外交は国際。死去はその人の分野
 - 点数：後から参照される価値を1〜10の整数
 - 話題の固有名詞：1〜3個。見出しにある言葉で、「、」で区切る（例：キューバ）
 - タグ：国名と分野を短く2〜4個。「、」で区切る（例：アメリカ、戦争）
 - 訳：見出しが英語のときだけ、自然な日本語に訳した短い見出し。日本語の見出しなら空
-例：12|米軍がハバナ空爆、キ|米国|国際|9|キューバ|アメリカ、キューバ、戦争|`;
+例：12|米軍がハバナ空爆、キ|米国|国際|9|キューバ|アメリカ、キューバ、戦争|
+例：35|Cuba cuts diplomatic ties|その他|国際|9|キューバ|キューバ、アメリカ、外交|キューバが米国と断交`;
 
 const listText = heads => `# 見出しの一覧
 ${heads.map((h, i) => `${i + 1}. ${h.title}（${h.media}）`).join('\n')}`;
@@ -169,15 +170,18 @@ async function collect({ day, ask = askGemini } = {}) {
 
   // 1段目：小分けにして候補を挙げる。失敗した組はやり直し、だめなら飛ばす
   const answers = [];
-  for (let i = 0; i < heads.length; i += CHUNK) {
-    const part = heads.slice(i, i + CHUNK);
+  const isJa = h => /[ぁ-んァ-ヶ一-龠]/.test(h.title);
+  const parts = [heads.filter(isJa), heads.filter(h => !isJa(h))]   // 日本語と英語は分けて見せる
+    .flatMap(list => Array.from({ length: Math.ceil(list.length / CHUNK) }, (_, i) => list.slice(i * CHUNK, (i + 1) * CHUNK)));
+  for (const [i, part] of parts.entries()) {
     for (let t = 0; t < TRIES; t++) {
       try {
-        const got = toPicks(parseLines(await ask(prompt(part, recent), 0.2 + t * 0.2, 3000), PER_CHUNK), part);
-        if (!got.length) throw new Error('読める答えがない');
+        const text = await ask(prompt(part, recent), 0.2 + t * 0.2, 3000);
+        const got = toPicks(parseLines(text, PER_CHUNK), part);
+        if (!got.length) throw new Error('読める答えがない：' + text.slice(0, 120).replace(/\n/g, ' / '));
         answers.push(...got);
         break;
-      } catch (e) { console.log(`候補${i + 1}〜：${t + 1}回目 失敗 ${e.message.slice(0, 150)}`); }
+      } catch (e) { console.log(`${i + 1}組目（${part.length}件）：${t + 1}回目 失敗 ${e.message.slice(0, 150)}`); }
     }
   }
   const seen = new Set();
