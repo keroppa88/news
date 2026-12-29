@@ -113,6 +113,21 @@ function findHead(a, heads) {
   return heads.find(x => plain(x.title).startsWith(key)) || null;
 }
 
+// 訳が付いていない英語の見出しを、まとめて日本語にする。訳せなかったものは捨てる
+async function translate(picks, ask) {
+  const todo = picks.filter(p => p.original && p.title === p.original);
+  for (let t = 0; t < TRIES && todo.some(p => p.title === p.original); t++) {
+    const rest = todo.filter(p => p.title === p.original);
+    try {
+      const text = await ask(`次の英語のニュース見出しを、自然な日本語の短い見出しに訳してください。「番号|訳」の形で、全件を1行ずつ書く。説明は書かない。\n\n${rest.map((p, i) => `${i + 1}. ${p.original}`).join('\n')}`, 0.2 * t, 3000);
+      for (const m of text.matchAll(/^\s*(\d+)\s*\|\s*(.+)$/gm)) {
+        if (rest[m[1] - 1] && /[ぁ-んァ-ヶ一-龠]/.test(m[2])) rest[m[1] - 1].title = S.cleanTitle(m[2].replace(/\|.*$/, ''));
+      }
+    } catch (e) { console.log(`訳：${t + 1}回目 失敗 ${e.message.slice(0, 150)}`); }
+  }
+  return picks.filter(p => p.title !== p.original);
+}
+
 // 2段目：全部の候補を並べて見直し、同じ出来事をまとめ、点数を付け直す
 function checkPrompt(picks) {
   return `あなたは年表の編集者です。下は、ある日のニュースから選んだ年表の候補です。1件ずつ確かめ、全件について「番号|同じ番号|起きた|点数|国」の形で1行ずつ書いてください。説明は書かない。
@@ -148,10 +163,9 @@ function toPicks(answer, heads) {
     const h = findHead(a, heads);
     if (!h || map.has(h.title)) continue;
     const english = !/[ぁ-んァ-ヶ一-龠]/.test(h.title);
-    if (english && !(a.ja || '').trim()) continue;
     const tags = (a.tags || []).slice(0, 4);
     map.set(h.title, {
-      ...h, ...(english && { title: S.cleanTitle(a.ja), original: h.title }), area: a.area, genre: S.isMarket(h.title) ? '金融' : a.genre, score: +a.score || 0, tags,
+      ...h, ...(english && { title: S.cleanTitle(a.ja || '') || h.title, original: h.title }), area: a.area, genre: S.isMarket(h.title) ? '金融' : a.genre, score: +a.score || 0, tags,
       keywords: (a.keywords || []).map(k => k.trim()).filter(k => k && !['日本', '米国', 'アメリカ', '米', '政府'].includes(k)),
     });
   }
@@ -189,7 +203,7 @@ async function collect({ day, ask = askGemini } = {}) {
     }
   }
   const seen = new Set();
-  const picks = answers.filter(p => !seen.has(p.title) && seen.add(p.title));
+  const picks = (await translate(answers, ask)).filter(p => !seen.has(p.title) && seen.add(p.title));
   if (picks.length < S.RULES.min) throw new Error(`候補が足りない（${picks.length}件）`);
 
   // 2段目：見直して選ぶ
