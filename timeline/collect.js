@@ -1,9 +1,10 @@
-// その日のニュースから年表に残すものを選び、仮置きCSV（timeline/pending.csv）にためる。
-// 見出しの文はAIに書かせず、元の見出しをそのまま使う（AIは番号で選ぶだけ）。
-//   node timeline/collect.js            … 一番新しい日の分
-//   node timeline/collect.js 20261229   … 日を指定
+// その日に集めた素材（抽出前の news.csv）から年表に残すものを選び、仮置きCSV（timeline/pending.csv）にためる。
+// AIは番号で選ぶだけ。見出しは元の文をそのまま使い、英語の見出しだけAIが訳す（原題を詳細2に残す）。
+//   node timeline/collect.js                    … 一番新しい日の分
+//   node timeline/collect.js 20260710 20261104  … 過去の日を指定（素材はgitの履歴から取り出す）
 const fs = require('fs');
 const path = require('path');
+const { execFileSync } = require('child_process');
 const S = require('./select.js');
 
 const ROOT = path.join(__dirname, '..');
@@ -11,18 +12,31 @@ const CSV = path.join(__dirname, 'pending.csv');
 const STATE = path.join(__dirname, 'state.json');
 const HEADER = '日付,出来事,詳細,詳細2,タグ';
 const TRIES = 3;
+const MODEL = 'gemini-2.5-flash-lite';
 
+const git = (...a) => execFileSync('git', a, { cwd: ROOT, encoding: 'utf8', maxBuffer: 1e8 });
+
+// news.csv が更新された日ごとの、最後のコミット（日本時間）。新しい順
+function rawDays() {
+  const map = new Map();
+  for (const l of git('log', '--format=%H %cd', '--date=format-local:%Y%m%d', '--', 'news.csv').trim().split('\n')) {
+    const [hash, day] = l.split(' ');
+    if (!map.has(day)) map.set(day, hash);
+  }
+  return map;
+}
+function marketAt(hash) {
+  try { return JSON.parse(git('show', `${hash}:market.json`)).markets; } catch { return null; }  // 無い時期もある
+}
 function loadDay(day) {
-  const dir = path.join(ROOT, 'warehouse');
-  const files = fs.readdirSync(dir).filter(f => /^\d{12}\.text$/.test(f)).sort();
-  day = day || files.at(-1)?.slice(0, 8);
-  // 同じ日に複数あるので、見出しが一番多いものを使う
-  const best = files.filter(f => f.startsWith(day))
-    .map(f => S.parseHeadlines(fs.readFileSync(path.join(dir, f), 'utf8')))
-    .sort((a, b) => b.length - a.length)[0] || [];
-  const t = Date.UTC(+day.slice(0, 4), +day.slice(4, 6) - 1, +day.slice(6, 8));
-  const from = new Date(t - 2 * 864e5).toISOString().slice(0, 10).replace(/-/g, '');
-  return { day, heads: best.filter(h => h.date >= from && h.date <= day) };
+  const days = rawDays();
+  day = day || [...days.keys()][0];
+  if (!days.has(day)) throw new Error(`${day} の素材がない`);
+  const before = [...days.keys()].find(d => d < day);
+  return {
+    day, heads: S.parseRaw(git('show', `${days.get(day)}:news.csv`), day),
+    market: marketAt(days.get(day)), prev: before ? marketAt(days.get(before)) : null,
+  };
 }
 
 function prompt(heads, recent, note) {
@@ -35,7 +49,7 @@ function prompt(heads, recent, note) {
 
 # 残さないもの
 - 解説、分析、社説、予想、展望、インタビュー、体験談、商品の宣伝、生活の知恵
-- 何が起きたのか見出しだけでは分からないもの
+- 何が起きたのか見出しだけでは分からないもの。サイトのメニューや宣伝の文
 - 「最近残した出来事」と同じ出来事（続報で新しい進展があったものは残してよい）
 
 # 選び方
@@ -50,6 +64,7 @@ ${note}
 - keywords：話題の中心になる固有名詞などを1〜3個（例：キューバ）。見出しにある言葉で書く
 - area：${Object.keys(S.AREAS).join('、')} のどれか（日本で起きた、または日本の政府や人が主役なら日本。米国が主役なら米国）
 - genre：${Object.keys(S.GENRES).join('、')} のどれか。戦争と外交は国際。死去はその人の分野
+- ja：見出しが英語のときだけ、自然な日本語に訳した短い見出し。日本語の見出しなら空文字
 - score：年表に残す価値を1〜10で
 - tags：年表のタグを2〜4個。国名と分野を短い言葉で（例：アメリカ、戦争）
 
@@ -66,10 +81,10 @@ const item = {
     no: { type: 'integer' }, event: { type: 'string' },
     keywords: { type: 'array', items: { type: 'string' } },
     area: { type: 'string', enum: Object.keys(S.AREAS), format: 'enum' },
-    genre: { type: 'string', enum: Object.keys(S.GENRES), format: 'enum' }, score: { type: 'number' },
+    ja: { type: 'string' }, genre: { type: 'string', enum: Object.keys(S.GENRES), format: 'enum' }, score: { type: 'number' },
     tags: { type: 'array', items: { type: 'string' } },
   },
-  required: ['no', 'event', 'keywords', 'area', 'genre', 'score', 'tags'],
+  required: ['no', 'event', 'keywords', 'area', 'ja', 'genre', 'score', 'tags'],
 };
 const schema = {
   type: 'object',
@@ -77,13 +92,40 @@ const schema = {
   required: ['general', 'domestic', 'enter'],
 };
 
-async function askGemini(text, temperature) {
+async function askGemini(text, temperature, responseSchema) {
   const { GoogleGenerativeAI } = require('@google/generative-ai');
   const model = new GoogleGenerativeAI(process.env.GEMINI_API_KEY).getGenerativeModel({
-    model: 'gemini-2.5-flash-lite',
-    generationConfig: { temperature, responseMimeType: 'application/json', responseSchema: schema },
+    model: MODEL,
+    generationConfig: { temperature, responseMimeType: 'application/json', responseSchema },
   });
   return JSON.parse((await model.generateContent(text)).response.text());
+}
+
+// 2段目：選んだ候補だけを見直し、同じ出来事をまとめ、出来事でないものを外す
+const checkSchema = {
+  type: 'array',
+  items: {
+    type: 'object',
+    properties: { no: { type: 'integer' }, same: { type: 'integer' }, happened: { type: 'boolean' } },
+    required: ['no', 'same', 'happened'],
+  },
+};
+function checkPrompt(picks) {
+  return `下の見出しの一覧を1件ずつ確かめ、全件について答えてください。
+- same：同じ出来事を伝える見出しが、自分より前の番号にあれば、その一番小さい番号。無ければ自分の番号。
+  例：「キューバ外相、米との断交を表明」と「キューバ、米国との外交関係を断絶」は同じ。「植松死刑囚の死刑執行」と「死刑執行に被害者の支援者ら思い」も同じ。
+  違う国や人の反応（ロシアが非難、高市首相が発言）は別の出来事とする。
+- happened：実際に起きた出来事なら true。解説、分析、予想、体験談、心境を語る記事、一般論、宣伝なら false。
+
+${picks.map((p, i) => `${i + 1}. ${p.title}`).join('\n')}`;
+}
+function applyCheck(picks, answer) {
+  const by = new Map(answer.map(a => [a.no, a]));
+  return picks.map((p, i) => {
+    const a = by.get(i + 1);
+    const same = a && a.same >= 1 && a.same <= i + 1 ? a.same : i + 1;
+    return { ...p, event: `#${same}`, drop: a ? !a.happened : false };
+  }).filter(p => !p.drop);
 }
 
 // AIの答えを元の見出しに結び付ける。番号が無いものは捨てる
@@ -92,11 +134,13 @@ function toPicks(answer, heads) {
   for (const a of [...(answer.general || []), ...(answer.domestic || []), ...(answer.enter || [])]) {
     const h = heads[a.no - 1];
     if (!h || map.has(a.no) || !(a.genre in S.GENRES)) continue;
+    const english = !/[ぁ-んァ-ヶ一-龠]/.test(h.title);
+    if (english && !(a.ja || '').trim()) continue;
     const tags = (a.tags || []).slice(0, 4);
     if (a.area === '日本' && !tags.includes('日本')) tags.unshift('日本');
     if (tags.includes('日本')) tags.push('令和');
     map.set(a.no, {
-      ...h, event: a.event || h.title, area: a.area, genre: a.genre, score: +a.score || 0, tags,
+      ...h, ...(english && { title: S.cleanTitle(a.ja), original: h.title }), event: a.event || h.title, area: a.area, genre: a.genre, score: +a.score || 0, tags,
       keywords: (a.keywords || []).map(k => k.trim()).filter(k => k && !['日本', '米国', 'アメリカ', '米', '政府'].includes(k)),
     });
   }
@@ -104,50 +148,52 @@ function toPicks(answer, heads) {
 }
 
 async function collect({ day, ask = askGemini } = {}) {
-  const state = fs.existsSync(STATE) ? JSON.parse(fs.readFileSync(STATE, 'utf8')) : { days: [], recent: [] };
+  const state = fs.existsSync(STATE) ? JSON.parse(fs.readFileSync(STATE, 'utf8')) : {};
   const data = loadDay(day);
-  if (state.days.includes(data.day)) { console.log(`${data.day} は収集済み`); return null; }
-  const known = new Set(state.recent.map(r => r.title));
-  const heads = data.heads.filter(h => S.usable(h) && !known.has(h.title));
-  if (heads.length < S.RULES.min) throw new Error(`${data.day} の見出しが足りない（${heads.length}件）`);
-  console.log(`${data.day}: 見出し${data.heads.length}件 → 候補${heads.length}件`);
+  if (state[data.day]) { console.log(`${data.day} は収集済み`); return null; }
 
-  // 数字の判定は、いちばん新しい日の分だけ（market.json はその日の値しかないため）
-  let market = null;
-  if (!day) { try { market = JSON.parse(fs.readFileSync(path.join(ROOT, 'market.json'), 'utf8')).markets; } catch { /* 無ければ見出しだけで選ぶ */ } }
-  const fixed = S.marketRows(market, state.market).filter(r => !state.recent.some(x => x.key === r.key)).slice(0, 3);
+  // 仮置きから消したニュースがまた入らないよう、直前7日に選んだ見出しを渡す
+  const t = Date.UTC(+data.day.slice(0, 4), +data.day.slice(4, 6) - 1, +data.day.slice(6, 8));
+  const from = new Date(t - 7 * 864e5).toISOString().slice(0, 10).replace(/-/g, '');
+  const recent = Object.keys(state).filter(d => d >= from && d < data.day).flatMap(d => state[d].titles);
+  const heads = data.heads.filter(h => S.usable(h) && !recent.includes(h.title));
+  if (heads.length < S.RULES.min) throw new Error(`${data.day} の見出しが足りない（${heads.length}件）`);
+  console.log(`== ${data.day}: 素材${data.heads.length}件 → 候補${heads.length}件`);
+  const fixed = S.marketRows(data.market, data.prev).filter(r => !recent.includes(r.title)).slice(0, 3);
 
   let best = null, lastError = null, note = '';
   for (let i = 0; i < TRIES; i++) {
     try {
-      const out = S.choose(toPicks(await ask(prompt(heads, state.recent.map(r => r.title), note), 0.2 + i * 0.2), heads), fixed);
+      const picks = toPicks(await ask(prompt(heads, recent, note), 0.2 + i * 0.2, schema), heads).sort((a, b) => b.score - a.score);
+      const checked = applyCheck(picks, await ask(checkPrompt(picks), 0, checkSchema));
+      const out = S.choose(checked, fixed);
       const ng = S.shortage(out, fixed);
+      console.log(`${i + 1}回目：AIの候補${picks.length}件 → 見直し後${checked.length}件 → 採用${out.length}件${ng.length ? '（不足 ' + ng.join('、') + '）' : ''}`);
       if (!best || ng.length < best.ng.length || (ng.length === best.ng.length && out.length > best.out.length)) best = { out, ng };
       if (!ng.length) break;
-      console.log(`${i + 1}回目：不足 ${ng.join('、')}`);
       note = `- 前回は件数が足りなかった（${ng.join('、')}）。各欄の件数を必ず守る\n`;
     } catch (e) { lastError = e; console.log(`${i + 1}回目：失敗 ${e.message}`); }
   }
   if (!best || !(best.out.length + fixed.length)) throw lastError || new Error('1件も選べなかった');
-  if (best.ng.length) console.log(`::warning::件数が足りないまま保存：${best.ng.join('、')}`);
+  if (best.ng.length) console.log(`::warning::${data.day} 件数が足りないまま保存：${best.ng.join('、')}`);
 
-  const rows = [...fixed, ...best.out].sort((a, b) => a.date.localeCompare(b.date));
-  const old = fs.existsSync(CSV) ? fs.readFileSync(CSV, 'utf8').trimEnd() : HEADER;
-  fs.writeFileSync(CSV, [old, ...rows.map(S.toCsvLine)].join('\n') + '\n');
-
-  // 仮置きから消したニュースが翌日また入らないよう、選んだ見出しを7日分覚えておく
-  const days = [...state.days, data.day].sort();
-  const keep = [...new Set(days)].slice(-7)[0];
-  state.recent = [...state.recent, ...rows.map(r => ({ day: data.day, title: r.title, ...(r.key && { key: r.key }) }))].filter(r => r.day >= keep);
-  state.days = days;
-  if (market?.usdjpy) state.market = { usdjpy: { value: market.usdjpy.value, date: market.usdjpy.date } };
+  const rows = [...fixed, ...best.out];
+  const old = fs.existsSync(CSV) ? fs.readFileSync(CSV, 'utf8').trim().split('\n').slice(1) : [];
+  const lines = [...old, ...rows.map(S.toCsvLine)].sort((a, b) => a.slice(0, 8).localeCompare(b.slice(0, 8)));
+  fs.writeFileSync(CSV, [HEADER, ...lines].join('\n') + '\n');
+  // どのAIで選んだかも残す。AIが賢くなったら、素材（gitの履歴）から選び直せる
+  state[data.day] = { model: MODEL, titles: rows.map(r => r.original || r.title) };
   fs.writeFileSync(STATE, JSON.stringify(state, null, 1) + '\n');
-  rows.forEach(r => console.log(S.toCsvLine(r)));
-  console.log(`${rows.length}件を追加`);
+  rows.forEach(r => console.log(`[${r.genre || '数字'}/${r.area || ''}/${r.score || ''}] ${S.toCsvLine(r)}`));
   return rows;
 }
 
-if (require.main === module) {
-  collect({ day: process.argv[2] || undefined }).catch(e => { console.error(e); process.exitCode = 1; });
+async function main(days) {
+  let failed = 0;
+  for (const day of days.length ? days : [undefined]) {
+    try { await collect({ day }); } catch (e) { failed++; console.error(`${day || '最新日'} 失敗：${e.stack}`); }
+  }
+  if (failed) process.exitCode = 1;
 }
-module.exports = { collect, toPicks, loadDay, prompt };
+if (require.main === module) main(process.argv.slice(2));
+module.exports = { collect, toPicks, applyCheck, loadDay, prompt };

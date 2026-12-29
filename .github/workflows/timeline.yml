@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       day:
-        description: '日付（例 20261229）。空欄なら一番新しい日'
+        description: '日付（例 20261229。空白で区切って複数可）。空欄なら一番新しい日'
         required: false
   repository_dispatch:
     types: [timeline-collect]
@@ -28,6 +28,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: main
+          fetch-depth: 0        # 過去の素材をgitの履歴から取り出すため
+          filter: blob:none
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
@@ -37,6 +39,7 @@ jobs:
         run: bash retry.sh node timeline/collect.js $DAY
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          TZ: Asia/Tokyo
           DAY: ${{ inputs.day || github.event.client_payload.day }}
       - name: Save
         run: |

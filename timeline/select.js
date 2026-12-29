@@ -23,19 +23,44 @@ const AREAS = { '日本': '日本', '米国': '米国', 'その他': '' };
 const COVER = ['天災・自然・天気', '政治', '米国', '日本', '金融', '経済・企業', 'ワイドショー', '科学', '社会'];
 const inClass = (p, name) => GENRES[p.genre] === name || AREAS[p.area] === name;
 
-// ---- 見出しの読み取り ----
-// 例： 「米軍が…… (ロイター) 2026/12/28」
-function parseHeadlines(text) {
+// ---- 抽出前の素材（news.csv）の読み取り ----
+// 1行に1つ、"見出し" が並ぶ。●●媒体●● が区切り。「3 時間前」などの行は直前の見出しの時刻
+const NOISE = /cookie|privacy|subscribe|sign ?(up|in)|newsletter|©|copyright|advertis|最新\d+スレッド|ログイン|会員登録|利用規約|もっと見る|おすすめ記事|アクセスランキング|#N\/A/i;
+
+function parseRaw(text, day) {
+  const base = Date.UTC(+day.slice(0, 4), +day.slice(4, 6) - 1, +day.slice(6, 8), 6, 30); // 収集は朝6時半ごろ
+  const ymd = t => new Date(t).toISOString().slice(0, 10).replace(/-/g, '');
+  const byMonthDay = (m, d) => {
+    let y = +day.slice(0, 4);
+    if (+m > +day.slice(4, 6)) y--;                       // 1月に集めた12月の記事
+    return `${y}${String(m).padStart(2, '0')}${String(d).padStart(2, '0')}`;
+  };
   const list = [], seen = new Set();
-  for (const raw of text.split('\n')) {
-    const m = raw.trim().match(/^(.+?)\s*[（(]([^（()）]+)[)）]\s*(\d{4})\/(\d{1,2})\/(\d{1,2})$/);
-    if (!m) continue;
-    const title = cleanTitle(m[1]);
-    if (!title || seen.has(title)) continue;
+  let media = '', last = null;
+  for (const raw of text.replace(/^\ufeff/, '').split(/\r?\n/)) {
+    let line = raw.trim().replace(/^"|"$/g, '').replace(/""/g, '"').trim();
+    const head = line.match(/^●●(.+?)●●$/);
+    if (head) { media = head[1]; last = null; continue; }
+    const ago = line.match(/^(\d+)\s*(分|時間|日)前$/);
+    if (ago) { if (last) last.date = ymd(base - ago[1] * { 分: 6e4, 時間: 36e5, 日: 864e5 }[ago[2]]); last = null; continue; }
+    const md = line.match(/^(\d{1,2})\/(\d{1,2})\([日月火水木金土]\)/);
+    if (md) { if (last) last.date = byMonthDay(md[1], md[2]); last = null; continue; }
+    let date = day;
+    const tail = line.match(/[（(](\d{1,2})\/(\d{1,2})(?:\s+\d{1,2}:\d{2})?[)）]$/);
+    if (tail) { date = byMonthDay(tail[1], tail[2]); line = line.slice(0, tail.index); }
+    let from = media;
+    const src = line.match(/[（(]([^（()）]{2,20})[)）]$/);  // 末尾の媒体名
+    if (src && /通信|新聞|ニュース|放送|News|ロイター|ブルームバーグ/i.test(src[1])) { from = src[1]; line = line.slice(0, src.index); }
+    const title = cleanTitle(line);
+    const japanese = /[ぁ-んァ-ヶ一-龠]/.test(title);
+    if (title.length < (japanese ? 9 : 25) || title.length > 160 || NOISE.test(title) || seen.has(title)) { last = null; continue; }
     seen.add(title);
-    list.push({ title, media: m[2].trim(), date: m[3] + m[4].padStart(2, '0') + m[5].padStart(2, '0') });
+    last = { title, media: from, date };
+    list.push(last);
   }
-  return list;
+  // 3日以上前の記事は使わない
+  const oldest = ymd(base - 2 * 864e5);
+  return list.filter(h => h.date >= oldest && h.date <= day);
 }
 
 function cleanTitle(s) {
@@ -139,7 +164,7 @@ function shortage(out, fixed = []) {
 function toCsvLine(p) {
   const c = s => String(s || '').replace(/[,\r\n"]/g, m => (m === ',' ? '、' : ' ')).trim();
   const tags = [...new Set([...p.tags.map(c).filter(Boolean), 'news由来'])];
-  return [p.date, c(p.title), c(p.det), `出典：${c(p.media)}`, ...tags].join(',');
+  return [p.date, c(p.title), c(p.det), `日付は報道日。出典：${c(p.media)}${p.original ? `。原題：${c(p.original)}` : ''}`, ...tags].join(',');
 }
 
-module.exports = { RULES, GENRES, AREAS, parseHeadlines, cleanTitle, isMarket, bigMarketTitle, usable, marketRows, choose, shortage, toCsvLine, isDomestic, isEnter };
+module.exports = { RULES, GENRES, AREAS, parseRaw, cleanTitle, isMarket, bigMarketTitle, usable, marketRows, choose, shortage, toCsvLine, isDomestic, isEnter };

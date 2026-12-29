@@ -4,9 +4,14 @@ const S = require('./select.js');
 
 const pick = (i, o = {}) => ({ title: `出来事${i}`, media: 'x', date: '20261229', event: `e${i}`, keywords: [], area: 'その他', genre: '国際', score: 9, tags: [], ...o });
 
-test('見出しを読み取り、余計な飾りを外す', () => {
-  const [a] = S.parseHeadlines('[産経/社会] ＜独自＞事件,発生 ★2 (産経) 2026/12/9');
-  assert.deepEqual(a, { title: '事件、発生', media: '産経', date: '20261209' });
+test('抽出前の素材から見出し・媒体・日付を読み取る', () => {
+  const raw = '●●ロイター●●\n"米のキューバ攻撃、ＥＵやカナダが懸念表明（12/28 02:33）"\n●●BBC●●\n"Cuba cuts diplomatic ties with United States"\n"9 時間前"\n"Sign up for The Essential List today please"\n●●2ch●●\n"速報キューバ外相が断絶を発表, 米国と ★2"';
+  assert.deepEqual(S.parseRaw(raw, '20261229'), [
+    { title: '米のキューバ攻撃、ＥＵやカナダが懸念表明', media: 'ロイター', date: '20261228' },
+    { title: 'Cuba cuts diplomatic ties with United States', media: 'BBC', date: '20261228' },
+    { title: 'キューバ外相が断絶を発表、 米国と', media: '2ch', date: '20261229' },
+  ]);
+  assert.equal(S.parseRaw('●●ロイター●●\n"大みそかの出来事が起きました（12/31 10:00）"', '20270101')[0].date, '20261231');
 });
 
 test('株・為替は大きな動きだけ通す', () => {
@@ -43,7 +48,7 @@ test('点数が低い日は10件で止め、同じ出来事は1件にする', ()
 });
 
 test('CSVは半角カンマや改行で崩れない', () => {
-  assert.equal(S.toCsvLine({ ...pick(1), title: 'a,b\nc', tags: ['日本'] }), '20261229,a、b c,,出典：x,日本,news由来');
+  assert.equal(S.toCsvLine({ ...pick(1), title: 'a,b\nc', tags: ['日本'] }), '20261229,a、b c,,日付は報道日。出典：x,日本,news由来');
 });
 
 test('同じ分類は5件まで。点数が足りる分類は1件拾い、低い分類は無理に入れない', () => {
