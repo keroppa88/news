@@ -97,20 +97,20 @@ const item = {
   type: 'object',
   properties: {
     no: { type: 'integer' }, event: { type: 'string' },
-    keywords: { type: 'array', items: { type: 'string' } },
+    keywords: { type: 'array', maxItems: 3, items: { type: 'string' } },
     area: { type: 'string', enum: Object.keys(S.AREAS), format: 'enum' },
     ja: { type: 'string' }, genre: { type: 'string', enum: Object.keys(S.GENRES), format: 'enum' }, score: { type: 'integer' },
-    tags: { type: 'array', items: { type: 'string' } },
+    tags: { type: 'array', maxItems: 4, items: { type: 'string' } },
   },
   required: ['no', 'event', 'keywords', 'area', 'ja', 'genre', 'score', 'tags'],
 };
 const schema = {
   type: 'object',
-  properties: { general: { type: 'array', items: item }, domestic: { type: 'array', items: item }, enter: { type: 'array', items: item } },
+  properties: { general: { type: 'array', maxItems: 25, items: item }, domestic: { type: 'array', maxItems: 8, items: item }, enter: { type: 'array', maxItems: 6, items: item } },
   required: ['general', 'domestic', 'enter'],
 };
 
-const listSchema = { type: 'array', items: item };
+const listSchema = { type: 'array', maxItems: 10, items: item };
 
 async function askGemini(text, temperature, responseSchema) {
   const { GoogleGenerativeAI } = require('@google/generative-ai');
@@ -126,7 +126,7 @@ async function askGemini(text, temperature, responseSchema) {
 
 // 2段目：選んだ候補だけを見直し、同じ出来事をまとめ、出来事でないものを外す
 const checkSchema = {
-  type: 'array',
+  type: 'array', maxItems: 40,
   items: {
     type: 'object',
     properties: { no: { type: 'integer' }, same: { type: 'integer' }, happened: { type: 'boolean' } },
