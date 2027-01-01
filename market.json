@@ -7,7 +7,7 @@
     "bond": "https://www.rakuten-sec.co.jp/web/market/data/bond_top.html",
     "exchange": "https://www.rakuten-sec.co.jp/web/market/data/exchange_top.html"
   },
-  "capturedAt": "2026-12-31T22:43:36.224Z",
+  "capturedAt": "2027-01-01T22:32:54.373Z",
   "markets": {
     "nikkei": {
       "value": 61060.46,
@@ -25,17 +25,17 @@
       "value": 49520.78,
       "change": -441.73,
       "percent": -0.88,
-      "date": "2026/12/31 16:30",
+      "date": "2026/12/31",
       "sourceUrl": "https://www.rakuten-sec.co.jp/web/market/data/index_top.html"
     },
     "sp500": {
       "percent": -0.9,
-      "date": "2026/12/31 16:30",
+      "date": "2026/12/31",
       "sourceUrl": "https://www.rakuten-sec.co.jp/web/market/data/index_top.html"
     },
     "nasdaq": {
       "percent": -0.96,
-      "date": "2026/12/31 17:15",
+      "date": "2026/12/31",
       "sourceUrl": "https://www.rakuten-sec.co.jp/web/market/data/index_top.html"
     },
     "nikkeiFutures": {
@@ -57,14 +57,14 @@
     },
     "ust10": {
       "value": 5.2,
-      "change": 0.144,
-      "date": "2027/01/01 04:30",
+      "change": null,
+      "date": "2027/01/01",
       "sourceUrl": "https://www.rakuten-sec.co.jp/web/market/data/bond_top.html"
     },
     "usdjpy": {
-      "value": 162.86,
-      "change": -0.11,
-      "date": "2027/01/01 07:00",
+      "value": 162.77,
+      "change": 0,
+      "date": "2027/01/02 06:21",
       "sourceUrl": "https://www.rakuten-sec.co.jp/web/market/data/exchange_top.html"
     }
   }
